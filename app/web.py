@@ -83,6 +83,23 @@ def inicio():
     return FileResponse(RAIZ / "static" / "index.html", headers={"Cache-Control": "no-store"})
 
 
+ICONO = RAIZ / "rappi.ico"
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """El icono de la pestaña. Vive en la raíz porque el mismo archivo lo usa
+    el acceso directo del escritorio (ver crear_acceso.ps1)."""
+    if not ICONO.exists():
+        raise HTTPException(404, "no hay icono")
+    return FileResponse(ICONO, media_type="image/x-icon")
+
+
+@app.get("/icono.png", include_in_schema=False)
+def icono_png():
+    return FileResponse(RAIZ / "rappi.png", media_type="image/png")
+
+
 @app.get("/api/estado")
 def estado():
     return {**servicio.estado(), "version": VERSION}

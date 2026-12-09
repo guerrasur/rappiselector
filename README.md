@@ -2,8 +2,11 @@
 
 Prende y apaga productos en las dos tiendas de Rappi (Turbo y Común) con un solo botón.
 
-- **Abrir:** doble clic en `Rappi Selector.bat` del Escritorio (o `Iniciar Rappi Selector.bat` acá).
+- **Abrir:** doble clic en el acceso directo **Rappi Selector** del Escritorio (o `Iniciar Rappi Selector.bat` acá).
   Abre un Chrome para Rappi y la pantalla en `http://127.0.0.1:8010`.
+  La primera vez que se abre, la app crea ese acceso directo con el icono `rappi.ico`. Se hace una
+  sola vez: queda la marca `%LOCALAPPDATA%\RappiSelector\acceso-directo.ok`, así que si lo borrás
+  no vuelve a aparecer. El mismo icono es el de la pestaña del navegador (`/favicon.ico`).
 - **Tiendas:** `%LOCALAPPDATA%\RappiSelector\config.json` (no van en el código).
 - **Log:** `%LOCALAPPDATA%\RappiSelector\rappi-selector.log`.
 - **Pruebas:** `Probar.bat` (usa la réplica del portal; no toca Rappi).
@@ -25,3 +28,5 @@ Prende y apaga productos en las dos tiendas de Rappi (Turbo y Común) con un sol
 - `app/portal.py`: todo lo que toca la página de Rappi (selectores confirmados 2026-12-09).
 - `app/servicio.py`: menú unificado, cola y ciclo de trabajo.
 - `app/web.py`: API. `static/index.html`: la pantalla.
+- `rappi.ico` / `rappi.png`: icono del acceso directo y de la pestaña.
+- `crear_acceso.ps1`: crea el acceso directo del escritorio (una sola vez).
