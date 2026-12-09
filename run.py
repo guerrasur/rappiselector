@@ -1,11 +1,12 @@
 """Arranca Rappi Selector y abre la pantalla en el navegador."""
+import os
 import socket
 import sys
 import threading
 import time
 import webbrowser
 
-PUERTO = 8010
+PUERTO = int(os.environ.get("RAPPI_SELECTOR_PUERTO") or 8010)
 URL = f"http://127.0.0.1:{PUERTO}"
 
 

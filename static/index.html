@@ -108,6 +108,33 @@
   .toast { background: var(--texto); color: #fff; border-radius: 10px; padding: 10px 14px;
            font-size: 13.5px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
   .toast.mal { background: var(--rojo); }
+  /* Configuración de tiendas */
+  .config { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio);
+            padding: 22px 22px 18px; }
+  .config h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: -.2px; }
+  .config .intro { margin: 0 0 16px; color: var(--suave); }
+  .config .marca-t { margin: 16px 0 6px; font-size: 12.5px; text-transform: uppercase;
+                     letter-spacing: .6px; color: var(--suave); font-weight: 700; }
+  .opcion { display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+            border: 1px solid var(--borde); border-radius: 10px; margin-bottom: 6px; }
+  .opcion.on { border-color: var(--acento); background: #fff7f4; }
+  .opcion input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--acento); flex: none; }
+  .opcion .datos { flex: 1; min-width: 0; }
+  .opcion .real { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opcion small { color: var(--tenue); }
+  .opcion label.apodo { display: flex; align-items: center; gap: 8px; color: var(--suave);
+                        font-size: 13px; flex: none; }
+  .opcion input[type=text] { border: 1px solid var(--borde); border-radius: 8px; padding: 6px 10px;
+                             font: inherit; width: 160px; outline: none; }
+  .opcion input[type=text]:focus { border-color: #b9bec8; }
+  .opcion input[type=text]:disabled { background: var(--gris-fondo); color: var(--tenue); }
+  .config .pie-config { display: flex; gap: 8px; justify-content: flex-end; align-items: center;
+                        margin-top: 18px; flex-wrap: wrap; }
+  .config .pie-config .nota { margin-right: auto; color: var(--suave); font-size: 13.5px; }
+  .btn.principal { background: var(--acento); border-color: var(--acento); color: #fff; }
+  .btn.principal:hover { background: var(--acento-osc); }
+  .oculto { display: none !important; }
+
   footer { text-align: center; color: var(--tenue); font-size: 12px; margin-top: 30px; }
 </style>
 </head>
@@ -116,12 +143,14 @@
   <div class="barra">
     <div class="marca"><i></i>Rappi Selector</div>
     <div class="estado"><div class="punto" id="punto"></div><span id="estado">Conectando…</span></div>
-    <button class="btn" id="actualizar" title="Volver a leer las dos cartas">Actualizar</button>
+    <button class="btn" id="tiendas" title="Elegir las tiendas de Rappi que maneja la app">Tiendas</button>
+    <button class="btn" id="actualizar" title="Volver a leer las cartas">Actualizar</button>
   </div>
 </header>
 <main>
   <div id="avisos"></div>
-  <div class="herramientas">
+  <section class="config oculto" id="config"></section>
+  <div class="herramientas" id="herramientas">
     <label class="buscar">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
            stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -141,7 +170,8 @@
 
 <script>
 // Lo que elige la persona vive acá, fuera del repintado.
-const ui = { filtro: "todos", busqueda: "", ultimo: "", vistos: new Set() };
+const ui = { filtro: "todos", busqueda: "", ultimo: "", vistos: new Set(),
+             editando: false, sel: null, firmaConfig: "" };
 let datos = null;
 
 const $ = id => document.getElementById(id);
@@ -282,12 +312,141 @@ function pintarEstado() {
   }
 }
 
+// ---------------- Configuración de tiendas ----------------
+function enConfig() { return datos && (!datos.configurada || ui.editando); }
+
+function pintarConfig() {
+  const d = datos;
+  const caja = $("config");
+  const mostrar = enConfig();
+  caja.classList.toggle("oculto", !mostrar);
+  for (const id of ["herramientas", "lista", "pie"]) $(id).classList.toggle("oculto", mostrar);
+  $("tiendas").disabled = !d.configurada;
+  $("actualizar").disabled = !d.configurada;
+  if (!mostrar) { ui.firmaConfig = ""; return; }
+
+  // Lo tildado y los nombres viven en ui.sel; arranca con lo ya guardado.
+  if (!ui.sel) {
+    ui.sel = {};
+    for (const t of d.tiendas) ui.sel[t.store_id] = { on: true, nombre: t.nombre };
+  }
+  // Una tienda guardada como «AR123» es la misma que «123» en el panel.
+  const digitos = id => String(id).replace(/\D/g, "");
+  if (d.disponibles) for (const t of d.disponibles) if (!ui.sel[t.store_id]) {
+    const guardada = d.tiendas.find(x => digitos(x.store_id) === digitos(t.store_id));
+    ui.sel[t.store_id] = guardada ? { on: true, nombre: guardada.nombre } : { on: false, nombre: t.nombre };
+  }
+
+  const firma = JSON.stringify([d.disponibles, d.listando, d.error_listado, d.sesion, d.configurada]);
+  if (firma === ui.firmaConfig) { actualizarBotonGuardar(); return; }
+  ui.firmaConfig = firma;
+
+  let cuerpo;
+  if (d.listando || (!d.disponibles && !d.error_listado)) {
+    cuerpo = d.sesion === "login" || d.sesion === "verificacion"
+      ? `<div class="vacio">Cuando inicies sesión en Rappi, acá aparecen tus tiendas.</div>`
+      : `<div class="vacio"><span class="cargando"></span>Buscando las tiendas de tu cuenta de Rappi…</div>`;
+  } else if (!d.disponibles) {
+    cuerpo = `<div class="aviso error"><p><b>No pude leer tus tiendas:</b> ${esc(d.error_listado)}</p></div>`;
+  } else {
+    const marcas = [];
+    for (const t of d.disponibles) {
+      let m = marcas.find(x => x.nombre === t.marca);
+      if (!m) marcas.push(m = { nombre: t.marca, tiendas: [] });
+      m.tiendas.push(t);
+    }
+    cuerpo = marcas.map(m => `
+      ${m.nombre ? `<div class="marca-t">${esc(m.nombre)}</div>` : ""}
+      ${m.tiendas.map(t => {
+        const s = ui.sel[t.store_id];
+        return `<div class="opcion ${s.on ? "on" : ""}" data-id="${esc(t.store_id)}">
+          <input type="checkbox" ${s.on ? "checked" : ""} aria-label="Usar ${esc(t.nombre)}">
+          <div class="datos"><div class="real" title="${esc(t.nombre)}">${esc(t.nombre)}</div>
+            <small>ID ${esc(t.store_id)}</small></div>
+          <label class="apodo">Mostrar como
+            <input type="text" maxlength="30" value="${esc(s.nombre)}" ${s.on ? "" : "disabled"}></label>
+        </div>`;
+      }).join("")}`).join("");
+  }
+  caja.innerHTML = `
+    <h2>${d.configurada ? "Tus tiendas" : "Elegí tus tiendas"}</h2>
+    <p class="intro">${d.configurada ? "" : "Iniciá sesión en Rappi en la ventana de Chrome que abrió la app. "}
+      Tildá las tiendas que querés prender y apagar juntas, y ponele a cada una un nombre corto:
+      es el que vas a ver al lado de cada producto.</p>
+    <div id="opciones">${cuerpo}</div>
+    <div class="pie-config">
+      <span class="nota" id="nota-config"></span>
+      <button class="btn" id="cfg-buscar" ${d.listando ? "disabled" : ""}>Buscar de nuevo</button>
+      ${d.configurada ? `<button class="btn" id="cfg-cancelar">Cancelar</button>` : ""}
+      <button class="btn principal" id="cfg-guardar">Guardar</button>
+    </div>`;
+  actualizarBotonGuardar();
+}
+
+function elegidas() {
+  // Solo cuentan las que se ven en la lista que dio Rappi.
+  const ofrecidas = new Set((datos.disponibles || []).map(t => t.store_id));
+  return Object.entries(ui.sel || {})
+    .filter(([id, s]) => s.on && ofrecidas.has(id))
+    .map(([store_id, s]) => ({ store_id, nombre: s.nombre.trim() }));
+}
+
+function actualizarBotonGuardar() {
+  const b = $("cfg-guardar");
+  if (!b) return;
+  const lista = elegidas();
+  b.disabled = !datos.disponibles || !lista.length || lista.some(t => !t.nombre);
+  $("nota-config").textContent = !datos.disponibles ? "" :
+    !lista.length ? "Tildá al menos una tienda." :
+    lista.some(t => !t.nombre) ? "Falta el nombre de alguna tienda." :
+    `${lista.length} tienda${lista.length === 1 ? "" : "s"} elegida${lista.length === 1 ? "" : "s"}.`;
+}
+
+$("config").addEventListener("change", ev => {
+  const fila = ev.target.closest(".opcion");
+  if (!fila || ev.target.type !== "checkbox") return;
+  const s = ui.sel[fila.dataset.id];
+  s.on = ev.target.checked;
+  fila.classList.toggle("on", s.on);
+  fila.querySelector("input[type=text]").disabled = !s.on;
+  actualizarBotonGuardar();
+});
+$("config").addEventListener("input", ev => {
+  const fila = ev.target.closest(".opcion");
+  if (!fila || ev.target.type !== "text") return;
+  ui.sel[fila.dataset.id].nombre = ev.target.value;
+  actualizarBotonGuardar();
+});
+$("config").addEventListener("click", async ev => {
+  const id = ev.target.id;
+  if (id === "cfg-buscar") {
+    await api("/api/tiendas/buscar", {}).catch(e => toast(e.message, true));
+    ui.firmaConfig = ""; refrescar();
+  } else if (id === "cfg-cancelar") {
+    ui.editando = false; ui.sel = null; refrescar();
+  } else if (id === "cfg-guardar") {
+    ev.target.disabled = true;
+    try {
+      await api("/api/tiendas", { tiendas: elegidas() });
+      toast("Listo: leyendo las cartas de tus tiendas…");
+      ui.editando = false; ui.sel = null; ui.ultimo = "";
+    } catch (e) { toast(e.message, true); ev.target.disabled = false; }
+    refrescar();
+  }
+});
+$("tiendas").addEventListener("click", async () => {
+  ui.editando = true; ui.sel = null; ui.firmaConfig = "";
+  if (!datos.disponibles && !datos.listando) await api("/api/tiendas/buscar", {}).catch(e => toast(e.message, true));
+  refrescar();
+});
+
 async function refrescar() {
   try {
     const d = await api("/api/estado");
     if (!datos) d.recientes.forEach(t => ui.vistos.add(t.id));  // no repetir errores viejos al abrir
     datos = d;
     pintarEstado();
+    pintarConfig();
     const firma = JSON.stringify([d.productos, d.tareas, d.recientes, d.sesion]);
     if (firma !== ui.ultimo) { ui.ultimo = firma; pintar(); }
   } catch (e) {
@@ -303,7 +462,7 @@ $("lista").addEventListener("click", async ev => {
   fila.querySelectorAll("button").forEach(x => x.disabled = true);
   try {
     const r = await api("/api/accion", { producto: fila.dataset.p, accion: b.dataset.a });
-    if (!r.encoladas) toast("Ya estaba así en las dos tiendas");
+    if (!r.encoladas) toast("Ya estaba así en todas las tiendas");
   } catch (e) { toast(e.message, true); }
   ui.ultimo = "";
   refrescar();

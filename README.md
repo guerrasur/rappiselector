@@ -1,6 +1,7 @@
 # Rappi Selector
 
-Prende y apaga productos en las dos tiendas de Rappi (Turbo y Común) con un solo botón.
+Prende y apaga productos en varias tiendas de Rappi a la vez, con un solo botón.
+Sirve para cualquier cuenta del Portal Aliados de Rappi: las tiendas se eligen en la app.
 
 - **Instalar en una PC nueva:** bajar el zip del repo (botón verde **Code → Download ZIP**),
   descomprimirlo y abrir `Iniciar Rappi Selector.bat`. Si falta Python lo instala (con winget),
@@ -12,15 +13,21 @@ Prende y apaga productos en las dos tiendas de Rappi (Turbo y Común) con un sol
   La primera vez que se abre, la app crea ese acceso directo con el icono `rappi.ico`. Se hace una
   sola vez: queda la marca `%LOCALAPPDATA%\RappiSelector\acceso-directo.ok`, así que si lo borrás
   no vuelve a aparecer. El mismo icono es el de la pestaña del navegador (`/favicon.ico`).
-- **Tiendas:** `%LOCALAPPDATA%\RappiSelector\config.json` (no van en el código).
+- **Elegir las tiendas:** la primera vez la app abre Chrome en Rappi; iniciás sesión y la pantalla
+  muestra todas las tiendas de tu cuenta (las lee del panel «Elige una tienda»). Tildás las que querés
+  manejar juntas, les ponés un nombre corto («Turbo», «Común») y Guardar. Se cambian cuando quieras
+  con el botón **Tiendas**. Quedan en `%LOCALAPPDATA%\RappiSelector\config.json` (no van en el código).
+- **Probar desde cero:** `Probar desde cero.bat` abre la app como la primera vez (sin tiendas), en el
+  puerto 8011 y con sus datos en `%LOCALAPPDATA%\RappiSelector-prueba`, sin autoactualizar y sin tocar
+  la instalación de siempre. Para repetir la prueba, borrar esa carpeta.
 - **Log:** `%LOCALAPPDATA%\RappiSelector\rappi-selector.log`.
 - **Pruebas:** `Probar.bat` (usa la réplica del portal; no toca Rappi).
 
 ## Cómo funciona
 
-- Al abrir lee la carta de las dos tiendas y arma un solo menú. El mismo producto se
+- Al abrir lee la carta de las tiendas elegidas y arma un solo menú. El mismo producto se
   reconoce aunque cambien mayúsculas, tildes, guiones o espacios («Coca-Cola» = «coca cola»).
-  Un nombre distinto de verdad queda como dos productos, cada uno marcado «no está en …».
+  Un nombre distinto de verdad queda como productos separados, cada uno marcado «no está en …».
 - Un botón crea una tarea por tienda. La cola hace primero la tienda que ya está abierta,
   recarga, relee y recién ahí da el cambio por hecho. Si no quedó, reintenta una vez.
 - Si se pide apagar y enseguida prender el mismo producto, gana lo último.

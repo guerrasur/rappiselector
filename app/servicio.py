@@ -62,6 +62,10 @@ class Servicio:
         self.lecturas = {}                      # tienda -> timestamp
         self.pedir_lectura = True
         self.reintentar_sesion = False
+        # Configuración de tiendas: la lista que ofrece el panel de Rappi.
+        self.disponibles = None                 # [{'store_id','nombre','marca'}] o None
+        self.pedir_listado = not tiendas        # sin tiendas: buscarlas al entrar
+        self.error_listado = ""
         self._despertar = asyncio.Event()
         self._playwright = None
         self._contexto = None
@@ -79,8 +83,12 @@ class Servicio:
         recientes = [t for t in self.tareas if t.estado in ("ok", "error", "cancelada")
                      and t.terminada and time.time() - t.terminada < 120]
         return {
-            "tiendas": [{"clave": t["clave"], "nombre": t["nombre"],
+            "tiendas": [{"clave": t["clave"], "nombre": t["nombre"], "store_id": t["store_id"],
                          "leida": self.lecturas.get(t["clave"])} for t in self.tiendas],
+            "configurada": bool(self.tiendas),
+            "disponibles": self.disponibles,
+            "listando": self.pedir_listado,
+            "error_listado": self.error_listado,
             "sesion": self.sesion,
             "haciendo": self.haciendo,
             "error": self.error,
@@ -131,6 +139,24 @@ class Servicio:
         return False
 
     def actualizar(self):
+        self.pedir_lectura = True
+        self._avisar()
+
+    def buscar_tiendas(self):
+        """La pantalla de configuración pide la lista de tiendas de la cuenta."""
+        self.pedir_listado = True
+        self.error_listado = ""
+        self._avisar()
+
+    def configurar(self, tiendas):
+        """Reemplaza las tiendas con las elegidas. Lo pendiente se cancela y la
+        carta se vuelve a leer de cero."""
+        for t in self.tareas:
+            if t.estado == "pendiente":
+                t.estado, t.mensaje, t.terminada = "cancelada", "Cambiaron las tiendas", time.time()
+        self.tiendas = tiendas
+        self.productos = {}
+        self.lecturas = {}
         self.pedir_lectura = True
         self._avisar()
 
@@ -192,6 +218,26 @@ class Servicio:
         actual = self.portal.tienda["id"] if self.portal and self.portal.tienda else None
         return sorted(claves, key=lambda c: (self.tienda(c)["store_id"] != actual,
                                              [t["clave"] for t in self.tiendas].index(c)))
+
+    async def _listar(self):
+        self.haciendo = "Buscando las tiendas de tu cuenta…"
+        try:
+            tiendas = await self.portal.listar_tiendas()
+        except SesionCaida:
+            raise
+        except Exception as e:
+            self.error_listado = str(e).splitlines()[0][:300] if str(e) else type(e).__name__
+            self.pedir_listado = False
+            raise
+        # Si Rappi no mostró el prefijo de país, usar el de las tiendas ya guardadas.
+        prefijos = {re.match(r"[A-Za-z]*", t["store_id"]).group(0) for t in self.tiendas}
+        if len(prefijos) == 1 and (prefijo := prefijos.pop()):
+            for t in tiendas:
+                if t["store_id"].isdigit():
+                    t["store_id"] = prefijo + t["store_id"]
+        self.disponibles = tiendas
+        self.error_listado = ""
+        self.pedir_listado = False
 
     async def _leer_todo(self):
         self.pedir_lectura = False
@@ -340,7 +386,10 @@ class Servicio:
                 if any(t.estado == "pendiente" for t in self.tareas):
                     self.sesion = "ok"
                     await self._procesar()
-                elif self.pedir_lectura:
+                elif self.pedir_listado:
+                    self.sesion = "ok"
+                    await self._listar()
+                elif self.pedir_lectura and self.tiendas:
                     self.sesion = "ok"
                     await self._leer_todo()
                 else:

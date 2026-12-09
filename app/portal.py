@@ -102,8 +102,24 @@ def limpio(texto):
     return " ".join((texto or "").split())
 
 
+# Todas las tiendas del panel «Elige una tienda»: nombre, «ID N» y marca.
+JS_LEER_TIENDAS = r"""(FILA) => [...document.querySelectorAll(FILA)].map(fila => {
+  const casilla = fila.querySelector('button[role="checkbox"]');
+  const texto = (fila.innerText || '').replace(/\s+/g, ' ');
+  const id = (texto.match(/(?:^|[^0-9])ID\s*(\d+)(?![0-9])/) || [])[1] || '';
+  const marca = fila.closest('section[data-component="store-filter-brand"]');
+  const tituloMarca = marca && marca.querySelector('button span');
+  return {
+    id,
+    nombre: ((casilla && casilla.getAttribute('aria-label')) || '').replace(/^Elegir\s+/, '').trim(),
+    marca: tituloMarca ? tituloMarca.textContent.trim() : '',
+  };
+})"""
+
+
 class PortalRappi:
     URL_MENU = "https://restaurantes.rappi.com/menu?storeIds={}"
+    URL_MENU_SOLO = "https://restaurantes.rappi.com/menu"
 
     def __init__(self, page):
         self.page = page
@@ -377,6 +393,34 @@ class PortalRappi:
             except Exception:
                 pass
             raise
+
+    async def listar_tiendas(self):
+        """Todas las tiendas de la cuenta, leídas del panel «Elige una tienda».
+        Devuelve [{store_id, nombre, marca}]. No cambia la tienda abierta."""
+        await self._exigir_sesion()
+        if await self.pantalla() != "menu":
+            await self.page.goto(self.URL_MENU_SOLO, wait_until="domcontentloaded")
+            await self._esperar_menu()
+        await self.cerrar_avisos()
+        await self._abrir_panel()   # despliega las marcas plegadas
+        try:
+            filas = await self.page.evaluate(JS_LEER_TIENDAS, SEL_FILA_TIENDA)
+        finally:
+            await self._cerrar_panel()
+        # El prefijo de país (AR, CO, MX...) sale de la URL si Rappi lo usa.
+        m = re.search(r"storeIds=([A-Za-z]{2})\d", self.page.url)
+        prefijo = m.group(1).upper() if m else ""
+        vistas, tiendas = set(), []
+        for f in filas:
+            if not f["id"] or f["id"] in vistas:
+                continue
+            vistas.add(f["id"])
+            tiendas.append({"store_id": prefijo + f["id"], "nombre": limpio(f["nombre"]) or f"Tienda {f['id']}",
+                            "marca": limpio(f["marca"])})
+        if not tiendas:
+            raise ErrorPortal("El panel de tiendas de Rappi no mostró ninguna tienda")
+        log.info("Tiendas de la cuenta: %d", len(tiendas))
+        return tiendas
 
     # ------------------------------------------------------------------
     #  Carta

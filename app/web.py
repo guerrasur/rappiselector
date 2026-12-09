@@ -31,16 +31,31 @@ def configurar_log():
     raiz.handlers = [archivo, consola]
 
 
-def leer_tiendas():
-    """Las tiendas viven en config.json de la carpeta de datos, no en el código."""
+def leer_config():
     ruta = DATOS / "config.json"
     if not ruta.exists():
-        raise SystemExit(f"Falta {ruta} con las tiendas de Rappi")
-    tiendas = json.loads(ruta.read_text(encoding="utf-8-sig"))["tiendas"]
+        return {}
+    return json.loads(ruta.read_text(encoding="utf-8-sig"))
+
+
+def leer_tiendas():
+    """Las tiendas viven en config.json de la carpeta de datos, no en el código.
+    Si todavía no hay, la pantalla pide elegirlas (lista vacía)."""
+    tiendas = leer_config().get("tiendas") or []
     for t in tiendas:
         if not {"clave", "nombre", "store_id"} <= set(t):
             raise SystemExit("Cada tienda de config.json necesita clave, nombre y store_id")
     return tiendas
+
+
+def guardar_tiendas(tiendas):
+    config = leer_config()
+    config["tiendas"] = tiendas
+    DATOS.mkdir(parents=True, exist_ok=True)
+    ruta = DATOS / "config.json"
+    temporal = ruta.with_suffix(".tmp")
+    temporal.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporal.replace(ruta)
 
 
 servicio: Servicio = None
@@ -64,8 +79,11 @@ async def ciclo_de_vida(app):
     configurar_log()
     logging.getLogger("web").info("Rappi Selector %s", VERSION)
     if os.environ.get("RAPPI_SELECTOR_REPLICA") == "1":
-        tiendas = [{"clave": "turbo", "nombre": "Turbo", "store_id": "AR200"},
-                   {"clave": "comun", "nombre": "Común", "store_id": "AR100"}]
+        # Modo prueba: con RAPPI_SELECTOR_REPLICA_VACIA=1 arranca sin tiendas
+        # para probar la pantalla de configuración.
+        tiendas = leer_tiendas() if os.environ.get("RAPPI_SELECTOR_REPLICA_VACIA") == "1" else [
+            {"clave": "turbo", "nombre": "Turbo", "store_id": "AR200"},
+            {"clave": "comun", "nombre": "Común", "store_id": "AR100"}]
         servicio = Servicio(tiendas, DATOS, abrir_pagina=abrir_replica)
     else:
         servicio = Servicio(leer_tiendas(), DATOS)
@@ -101,7 +119,7 @@ def icono_png():
 
 
 @app.get("/api/estado")
-def estado():
+async def estado():
     return {**servicio.estado(), "version": VERSION}
 
 
@@ -111,7 +129,7 @@ class Accion(BaseModel):
 
 
 @app.post("/api/accion")
-def accion(a: Accion):
+async def accion(a: Accion):
     try:
         nuevas = servicio.encolar(a.producto, a.accion)
     except ValueError as e:
@@ -120,17 +138,59 @@ def accion(a: Accion):
 
 
 @app.post("/api/actualizar")
-def actualizar():
+async def actualizar():
     servicio.actualizar()
     return {"ok": True}
 
 
 @app.post("/api/sesion")
-def sesion():
+async def sesion():
     servicio.ya_inicie_sesion()
     return {"ok": True}
 
 
 @app.post("/api/cancelar/{tarea_id}")
-def cancelar(tarea_id: int):
+async def cancelar(tarea_id: int):
     return {"ok": servicio.cancelar(tarea_id)}
+
+
+@app.post("/api/tiendas/buscar")
+async def buscar_tiendas():
+    servicio.buscar_tiendas()
+    return {"ok": True}
+
+
+class TiendaElegida(BaseModel):
+    store_id: str
+    nombre: str
+
+
+class Tiendas(BaseModel):
+    tiendas: list[TiendaElegida]
+
+
+@app.post("/api/tiendas")
+async def elegir_tiendas(t: Tiendas):
+    """Guarda las tiendas elegidas en config.json y arranca con ellas."""
+    if not t.tiendas:
+        raise HTTPException(400, "Elegí al menos una tienda")
+    ofrecidas = {d["store_id"] for d in servicio.disponibles or []}
+    actuales = {x["store_id"]: x["clave"] for x in servicio.tiendas}
+    nuevas, usadas = [], set()
+    for e in t.tiendas:
+        store_id, nombre = e.store_id.strip(), " ".join(e.nombre.split())
+        if store_id not in ofrecidas and store_id not in actuales:
+            raise HTTPException(400, f"La tienda {store_id} no está en tu cuenta de Rappi")
+        if not nombre:
+            raise HTTPException(400, f"Ponele un nombre a la tienda {store_id}")
+        if store_id in usadas:
+            continue
+        usadas.add(store_id)
+        nuevas.append({"clave": actuales.get(store_id) or "t" + "".join(filter(str.isdigit, store_id)),
+                       "nombre": nombre, "store_id": store_id})
+    if len({n["nombre"].casefold() for n in nuevas}) != len(nuevas):
+        raise HTTPException(400, "Dos tiendas tienen el mismo nombre")
+    guardar_tiendas(nuevas)
+    servicio.configurar(nuevas)
+    logging.getLogger("web").info("Tiendas elegidas: %s", ", ".join(n["nombre"] for n in nuevas))
+    return {"ok": True}

@@ -10,11 +10,16 @@ REM dependencias, deja el acceso directo en el escritorio y levanta la app.
 REM
 REM   "Iniciar Rappi Selector.bat"              arranque normal
 REM   "Iniciar Rappi Selector.bat" reinstalar   fuerza reinstalar dependencias
+REM   "Iniciar Rappi Selector.bat" prueba       como la primera vez: sin tiendas
+REM        elegidas, en otra carpeta de datos y otro puerto, sin autoactualizar
+REM        (para probar sin tocar la instalacion de siempre)
 
 set "PAQUETE_PYTHON=Python.Python.3.12"
 set "DATOS=%LOCALAPPDATA%\RappiSelector"
 
 if /i "%~1"=="reinstalar" del /q "%DATOS%\deps-*.ok" >nul 2>&1
+set "PRUEBA="
+if /i "%~1"=="prueba" set "PRUEBA=1"
 
 REM Sobra de un swap anterior del lanzador.
 if exist "_aplicar_update.cmd" del /q "_aplicar_update.cmd" >nul 2>&1
@@ -24,6 +29,7 @@ REM ---------- 1. Autoactualizacion y acceso directo (no necesita git) ---------
 
 if exist "Iniciar Rappi Selector.bat.nuevo" goto :aplicar_update
 
+if defined PRUEBA goto :sin_actualizar
 if exist "actualizar.ps1" (
     powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0actualizar.ps1"
 ) else (
@@ -31,6 +37,7 @@ if exist "actualizar.ps1" (
 )
 
 if exist "Iniciar Rappi Selector.bat.nuevo" goto :aplicar_update
+:sin_actualizar
 
 
 REM ---------- 2. Python ----------
@@ -82,6 +89,24 @@ if defined REQHASH echo ok> "%DATOS%\deps-%REQHASH%.ok"
 
 REM ---------- 4. Arrancar ----------
 
+if not defined PRUEBA goto :arrancar
+set "RAPPI_SELECTOR_DATOS=%LOCALAPPDATA%\RappiSelector-prueba"
+set "RAPPI_SELECTOR_PUERTO=8011"
+title Rappi Selector (PRUEBA)
+echo.
+echo MODO PRUEBA: arranca como la primera vez, sin tiendas elegidas.
+echo Tus datos de siempre no se tocan: esta prueba guarda todo en
+echo    %RAPPI_SELECTOR_DATOS%
+echo Para empezar otra vez de cero, borra esa carpeta.
+echo.
+echo Abriendo Rappi Selector (prueba) en http://127.0.0.1:8011/
+echo (no cierres esta ventana mientras lo uses)
+echo.
+%PY% run.py
+if errorlevel 1 pause
+exit /b
+
+:arrancar
 echo.
 echo Abriendo Rappi Selector en http://127.0.0.1:8010/
 echo (no cierres esta ventana mientras lo uses)
