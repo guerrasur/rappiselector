@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rappi Selector</title>
+<style>
+  :root {
+    --fondo: #f4f5f7; --tarjeta: #ffffff; --borde: #e4e6eb; --texto: #1d2129;
+    --suave: #6b7280; --tenue: #9aa1ad; --acento: #ff4f2b; --acento-osc: #e23d1a;
+    --verde: #12a150; --verde-fondo: #e7f6ee; --gris-fondo: #eef0f3; --rojo: #d93025;
+    --rojo-fondo: #fdecea; --amarillo-fondo: #fff6db; --amarillo: #8a6100;
+    --radio: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto);
+         font: 15px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  button { font: inherit; cursor: pointer; }
+
+  header { position: sticky; top: 0; z-index: 5; background: rgba(244,245,247,.92);
+           backdrop-filter: blur(8px); border-bottom: 1px solid var(--borde); }
+  .barra { max-width: 980px; margin: 0 auto; padding: 14px 20px; display: flex;
+           align-items: center; gap: 14px; }
+  .marca { font-weight: 700; font-size: 18px; letter-spacing: -.2px; display: flex;
+           align-items: center; gap: 8px; }
+  .marca i { width: 10px; height: 10px; border-radius: 50%; background: var(--acento); }
+  .estado { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--suave);
+            font-size: 13.5px; min-width: 0; }
+  .estado span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--tenue); flex: none; }
+  .punto.ok { background: var(--verde); }
+  .punto.trabajando { background: var(--acento); animation: latido 1s infinite; }
+  .punto.mal { background: var(--rojo); }
+  @keyframes latido { 50% { opacity: .3; } }
+  .btn { border: 1px solid var(--borde); background: var(--tarjeta); color: var(--texto);
+         border-radius: 999px; padding: 7px 14px; font-size: 13.5px; font-weight: 600;
+         transition: background .12s, border-color .12s, transform .06s; }
+  .btn:hover { border-color: #cfd3da; background: #fafbfc; }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .45; cursor: default; transform: none; }
+
+  main { max-width: 980px; margin: 0 auto; padding: 18px 20px 80px; }
+  .aviso { border-radius: var(--radio); padding: 14px 16px; margin-bottom: 14px;
+           display: flex; gap: 14px; align-items: center; }
+  .aviso p { margin: 0; flex: 1; }
+  .aviso.sesion { background: var(--amarillo-fondo); color: var(--amarillo); }
+  .aviso.error { background: var(--rojo-fondo); color: var(--rojo); }
+  .aviso b { color: inherit; }
+
+  .herramientas { display: flex; gap: 10px; align-items: center; margin-bottom: 16px;
+                  flex-wrap: wrap; }
+  .buscar { flex: 1; min-width: 220px; position: relative; }
+  .buscar input { width: 100%; border: 1px solid var(--borde); background: var(--tarjeta);
+                  border-radius: 999px; padding: 10px 16px 10px 38px; font: inherit; outline: none; }
+  .buscar input:focus { border-color: #b9bec8; box-shadow: 0 0 0 3px rgba(0,0,0,.04); }
+  .buscar svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+                color: var(--tenue); }
+  .filtros { display: flex; background: var(--gris-fondo); border-radius: 999px; padding: 3px; }
+  .filtros button { border: 0; background: transparent; padding: 6px 13px; border-radius: 999px;
+                    font-size: 13.5px; color: var(--suave); font-weight: 600; }
+  .filtros button.activo { background: var(--tarjeta); color: var(--texto);
+                           box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .filtros small { color: var(--tenue); font-weight: 500; margin-left: 3px; }
+
+  .categoria { margin: 22px 0 8px; display: flex; align-items: baseline; gap: 8px;
+               font-size: 12.5px; text-transform: uppercase; letter-spacing: .6px;
+               color: var(--suave); font-weight: 700; }
+  .categoria small { color: var(--tenue); font-weight: 600; }
+  .grupo { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio);
+           overflow: hidden; }
+  .fila { display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+          border-top: 1px solid var(--borde); }
+  .fila:first-child { border-top: 0; }
+  .fila.apagado .nombre { color: var(--suave); }
+  .info { flex: 1; min-width: 0; }
+  .nombre { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chips { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+  .chip { font-size: 12px; border-radius: 999px; padding: 2px 9px 2px 8px; display: inline-flex;
+          align-items: center; gap: 5px; background: var(--gris-fondo); color: var(--suave);
+          font-weight: 600; }
+  .chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--tenue); }
+  .chip.on { background: var(--verde-fondo); color: var(--verde); }
+  .chip.on i { background: var(--verde); }
+  .chip.falta { background: transparent; border: 1px dashed var(--borde); color: var(--tenue); }
+  .chip.falta i { display: none; }
+  .chip.cola { background: #fff0eb; color: var(--acento-osc); }
+  .chip.cola i { background: var(--acento); animation: latido 1s infinite; }
+  .chip.mal { background: var(--rojo-fondo); color: var(--rojo); }
+  .chip.mal i { background: var(--rojo); }
+  .acciones { display: flex; gap: 6px; flex: none; }
+  .acciones .btn { padding: 6px 12px; }
+  .btn.apagar { background: var(--texto); color: #fff; border-color: var(--texto); }
+  .btn.apagar:hover { background: #343a46; }
+  .btn.prender { background: var(--verde); color: #fff; border-color: var(--verde); }
+  .btn.prender:hover { background: #0e8a44; }
+
+  .vacio { text-align: center; color: var(--suave); padding: 60px 20px; }
+  .cargando { display: inline-block; width: 18px; height: 18px; border: 2px solid var(--borde);
+              border-top-color: var(--acento); border-radius: 50%; animation: gira .8s linear infinite;
+              vertical-align: -4px; margin-right: 8px; }
+  @keyframes gira { to { transform: rotate(360deg); } }
+
+  .toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column;
+            gap: 8px; z-index: 10; max-width: 380px; }
+  .toast { background: var(--texto); color: #fff; border-radius: 10px; padding: 10px 14px;
+           font-size: 13.5px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+  .toast.mal { background: var(--rojo); }
+  footer { text-align: center; color: var(--tenue); font-size: 12px; margin-top: 30px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="barra">
+    <div class="marca"><i></i>Rappi Selector</div>
+    <div class="estado"><div class="punto" id="punto"></div><span id="estado">Conectando…</span></div>
+    <button class="btn" id="actualizar" title="Volver a leer las dos cartas">Actualizar</button>
+  </div>
+</header>
+<main>
+  <div id="avisos"></div>
+  <div class="herramientas">
+    <label class="buscar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+           stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="buscar" type="search" placeholder="Buscar producto" autocomplete="off">
+    </label>
+    <div class="filtros" id="filtros">
+      <button data-f="todos" class="activo">Todos</button>
+      <button data-f="prendidos">Prendidos</button>
+      <button data-f="apagados">Apagados</button>
+      <button data-f="distintos" title="Prendido en una tienda y apagado en la otra">Distintos</button>
+    </div>
+  </div>
+  <div id="lista"><div class="vacio"><span class="cargando"></span>Leyendo las cartas de Rappi…</div></div>
+  <footer id="pie"></footer>
+</main>
+<div class="toasts" id="toasts"></div>
+
+<script>
+// Lo que elige la persona vive acá, fuera del repintado.
+const ui = { filtro: "todos", busqueda: "", ultimo: "", vistos: new Set() };
+let datos = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const plano = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const VERBO = { apagar_hoy: "apagando", apagar: "apagando", prender: "prendiendo" };
+
+async function api(ruta, cuerpo) {
+  const r = await fetch(ruta, cuerpo === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(cuerpo)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || "Error " + r.status);
+  return j;
+}
+
+function toast(texto, mal) {
+  const t = document.createElement("div");
+  t.className = "toast" + (mal ? " mal" : "");
+  t.textContent = texto;
+  $("toasts").appendChild(t);
+  setTimeout(() => t.remove(), mal ? 9000 : 3500);
+}
+
+function estadoDe(p) {
+  const v = Object.values(p.tiendas).map(t => t.disponible);
+  return { alguno: v.includes(true), apagado: v.includes(false), todos: v.every(x => x === true),
+           ninguno: v.every(x => x === false) };
+}
+
+function pasaFiltro(p) {
+  if (ui.busqueda && !plano(p.nombre).includes(plano(ui.busqueda))) return false;
+  const e = estadoDe(p);
+  if (ui.filtro === "prendidos") return e.alguno;
+  if (ui.filtro === "apagados") return e.apagado;
+  if (ui.filtro === "distintos") return e.alguno && e.apagado;
+  return true;
+}
+
+function chips(p) {
+  return datos.tiendas.map(t => {
+    const d = p.tiendas[t.clave];
+    const tarea = datos.tareas.find(x => x.producto === p.clave && x.tienda === t.clave);
+    const fallo = datos.recientes.filter(x => x.producto === p.clave && x.tienda === t.clave).pop();
+    if (!d) return `<span class="chip falta" title="Este producto no está en la carta de ${esc(t.nombre)}">no está en ${esc(t.nombre)}</span>`;
+    if (tarea) return `<span class="chip cola"><i></i>${esc(t.nombre)} · ${VERBO[tarea.accion]}…</span>`;
+    if (d.duplicado) return `<span class="chip mal" title="Hay dos productos con este nombre en ${esc(t.nombre)}: no se toca"><i></i>${esc(t.nombre)} · repetido</span>`;
+    if (fallo && fallo.estado === "error")
+      return `<span class="chip mal" title="${esc(fallo.mensaje)}"><i></i>${esc(t.nombre)} · no se pudo</span>`;
+    const txt = d.disponible === true ? "prendido" : d.disponible === false ? "apagado" : "sin dato";
+    return `<span class="chip ${d.disponible ? "on" : ""}"><i></i>${esc(t.nombre)} · ${txt}</span>`;
+  }).join("");
+}
+
+function acciones(p) {
+  const e = estadoDe(p);
+  const b = [];
+  if (!e.todos) b.push(`<button class="btn prender" data-a="prender">Prender</button>`);
+  if (!e.ninguno) {
+    b.push(`<button class="btn apagar" data-a="apagar_hoy" title="Vuelve solo a las 00 h">Apagar hoy</button>`);
+    b.push(`<button class="btn" data-a="apagar" title="Queda apagado hasta que lo prendas">Indefinido</button>`);
+  }
+  return b.join("");
+}
+
+function pintar() {
+  if (!datos) return;
+  const visibles = datos.productos.filter(pasaFiltro);
+  const cuentas = { todos: datos.productos.length,
+    prendidos: datos.productos.filter(p => estadoDe(p).alguno).length,
+    apagados: datos.productos.filter(p => estadoDe(p).apagado).length,
+    distintos: datos.productos.filter(p => { const e = estadoDe(p); return e.alguno && e.apagado; }).length };
+  for (const b of $("filtros").children) {
+    b.classList.toggle("activo", b.dataset.f === ui.filtro);
+    b.innerHTML = b.textContent.replace(/\s*\d+$/, "") + ` <small>${cuentas[b.dataset.f]}</small>`;
+  }
+  if (!datos.productos.length) {
+    $("lista").innerHTML = datos.sesion === "ok" || datos.sesion === "iniciando"
+      ? `<div class="vacio"><span class="cargando"></span>Leyendo las cartas de Rappi…</div>`
+      : `<div class="vacio">Cuando inicies sesión en Rappi, la carta aparece acá.</div>`;
+    return;
+  }
+  if (!visibles.length) { $("lista").innerHTML = `<div class="vacio">Nada para mostrar con este filtro.</div>`; return; }
+  const grupos = [];
+  for (const p of visibles) {
+    let g = grupos[grupos.length - 1];
+    if (!g || g.nombre !== p.categoria) grupos.push(g = { nombre: p.categoria, productos: [] });
+    g.productos.push(p);
+  }
+  $("lista").innerHTML = grupos.map(g => `
+    <div class="categoria">${esc(g.nombre || "Sin categoría")} <small>${g.productos.length}</small></div>
+    <div class="grupo">${g.productos.map(p => `
+      <div class="fila ${estadoDe(p).alguno ? "" : "apagado"}" data-p="${esc(p.clave)}">
+        <div class="info"><div class="nombre" title="${esc(p.nombre)}">${esc(p.nombre)}</div>
+          <div class="chips">${chips(p)}</div></div>
+        <div class="acciones">${acciones(p)}</div>
+      </div>`).join("")}</div>`).join("");
+}
+
+function pintarEstado() {
+  const d = datos;
+  const cola = d.tareas.length;
+  let clase = "ok", texto = "Al día";
+  if (d.sesion === "login") { clase = "mal"; texto = "Rappi pide iniciar sesión"; }
+  else if (d.sesion === "verificacion") { clase = "mal"; texto = "Rappi pide el código de verificación"; }
+  else if (d.haciendo) { clase = "trabajando"; texto = d.haciendo + (cola ? ` · ${cola} en cola` : ""); }
+  else if (cola) { clase = "trabajando"; texto = `${cola} en cola`; }
+  else if (d.sesion === "iniciando") { clase = "trabajando"; texto = "Iniciando…"; }
+  $("punto").className = "punto " + clase;
+  $("estado").textContent = texto;
+  $("estado").title = texto;
+
+  let avisos = "";
+  if (d.sesion === "login" || d.sesion === "verificacion") {
+    avisos += `<div class="aviso sesion"><p><b>${d.sesion === "login" ? "Iniciá sesión en Rappi" :
+      "Poné el código de verificación"}</b> en la ventana de Chrome que abrió la app.
+      Cuando se vea el menú, sigue sola. Lo que pidas mientras tanto queda en cola.</p>
+      <button class="btn" id="ya-sesion">Ya está</button></div>`;
+  } else if (d.error) {
+    avisos += `<div class="aviso error"><p><b>Problema con Rappi:</b> ${esc(d.error)}.
+      Reintenta sola en unos segundos.</p></div>`;
+  }
+  if ($("avisos").dataset.html !== avisos) { $("avisos").innerHTML = avisos; $("avisos").dataset.html = avisos; }
+
+  const leidas = d.tiendas.map(t => `${t.nombre}: ${t.leida ? new Date(t.leida * 1000)
+    .toLocaleTimeString("es-AR", {hour: "2-digit", minute: "2-digit"}) : "sin leer"}`).join(" · ");
+  $("pie").textContent = `Leído ${leidas} · v${d.version}`;
+
+  for (const t of d.recientes) {
+    if (ui.vistos.has(t.id)) continue;
+    ui.vistos.add(t.id);
+    if (t.estado === "error") {
+      const p = d.productos.find(x => x.clave === t.producto);
+      const tienda = d.tiendas.find(x => x.clave === t.tienda);
+      toast(`${p ? p.nombre : t.producto} en ${tienda ? tienda.nombre : t.tienda}: ${t.mensaje}`, true);
+    }
+  }
+}
+
+async function refrescar() {
+  try {
+    const d = await api("/api/estado");
+    if (!datos) d.recientes.forEach(t => ui.vistos.add(t.id));  // no repetir errores viejos al abrir
+    datos = d;
+    pintarEstado();
+    const firma = JSON.stringify([d.productos, d.tareas, d.recientes, d.sesion]);
+    if (firma !== ui.ultimo) { ui.ultimo = firma; pintar(); }
+  } catch (e) {
+    $("punto").className = "punto mal";
+    $("estado").textContent = "La app no responde: ¿se cerró la ventana negra?";
+  }
+}
+
+$("lista").addEventListener("click", async ev => {
+  const b = ev.target.closest("button[data-a]");
+  if (!b) return;
+  const fila = b.closest(".fila");
+  fila.querySelectorAll("button").forEach(x => x.disabled = true);
+  try {
+    const r = await api("/api/accion", { producto: fila.dataset.p, accion: b.dataset.a });
+    if (!r.encoladas) toast("Ya estaba así en las dos tiendas");
+  } catch (e) { toast(e.message, true); }
+  ui.ultimo = "";
+  refrescar();
+});
+
+$("filtros").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-f]");
+  if (b) { ui.filtro = b.dataset.f; pintar(); }
+});
+$("buscar").addEventListener("input", ev => { ui.busqueda = ev.target.value; pintar(); });
+document.addEventListener("keydown", ev => {
+  if (ev.key === "/" && document.activeElement !== $("buscar")) { ev.preventDefault(); $("buscar").focus(); }
+  if (ev.key === "Escape" && document.activeElement === $("buscar")) { $("buscar").value = ""; ui.busqueda = ""; pintar(); }
+});
+$("actualizar").addEventListener("click", async () => {
+  await api("/api/actualizar", {}).catch(e => toast(e.message, true));
+  toast("Releyendo las cartas…");
+  refrescar();
+});
+$("avisos").addEventListener("click", async ev => {
+  if (ev.target.id === "ya-sesion") { await api("/api/sesion", {}); toast("Reviso la sesión…"); refrescar(); }
+});
+
+refrescar();
+setInterval(refrescar, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<!--
+  Réplica del Portal Aliados de Rappi (diseño de diciembre 2026), con datos
+  INVENTADOS. Reproduce la estructura confirmada del HTML real:
+  - disparador store-filter-trigger (dos visibles: encabezado y barra fija)
+    y el chip móvil oculto;
+  - panel «Elige una tienda» con marcas plegables y filas con «ID N»;
+  - categorías plegables con su switch «Activa»;
+  - filas con p.font-body-medium, descripción, switch role=switch y Editar;
+  - popover de duración (radiogroup today/indefinitely/customDate) y el
+    modal «¿Desactivar producto?» que deja el fondo aria-hidden.
+  La selección de tienda es de la CUENTA (localStorage), no de la URL, que
+  es el peor caso. localStorage 'cierre' = 'manual' deja el panel abierto
+  después de elegir (variante sin confirmar en el portal real).
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Portal Aliados</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  #dock { position: fixed; top: 0; left: 0; right: 0; height: 56px; background: #fff;
+          border-bottom: 1px solid #ccc; z-index: 30; display: flex; align-items: center; gap: 12px; padding: 0 12px; }
+  #root { padding: 70px 20px 20px; }
+  .chip-movil { display: none; }
+  [data-component="menu-category"] { border: 1px solid #ddd; margin: 8px 0; }
+  .fila { display: flex; justify-content: space-between; align-items: center; padding: 10px; }
+  button[role="switch"] { width: 40px; height: 24px; }
+  button[role="switch"][aria-checked="true"] { background: #222; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 40; }
+  .hoja { position: fixed; left: 0; right: 0; bottom: 0; height: 50%; background: #fff; z-index: 50; overflow: auto; }
+  .pop { position: fixed; top: 120px; right: 40px; background: #fff; border: 1px solid #999; z-index: 45; padding: 8px; }
+  .modal { position: fixed; top: 30%; left: 30%; background: #fff; border: 1px solid #333; z-index: 60; padding: 16px; }
+</style>
+</head>
+<body>
+<div id="dock"></div>
+<div id="root"></div>
+<div id="capas"></div>
+<script>
+const MARCAS = [
+  {nombre: 'Marca Demo', tiendas: [
+    {id: '100', nombre: 'Demo Centro', corto: 'Centro', extra: ' · Tienda maestra · 2 copias'},
+    {id: '1000', nombre: 'Demo Norte', corto: 'Norte', extra: ''}]},
+  {nombre: 'Marca Demo - Turbo', tiendas: [
+    {id: '200', nombre: 'Demo Centro - Turbo', corto: 'Demo Centro - Turbo', extra: ''},
+    {id: '2001', nombre: 'Demo Sur - Turbo', corto: 'Demo Sur - Turbo', extra: ''}]},
+];
+const CARTAS = {
+  '100': [['Ensaladas', ['Tarta de verdura', 'Tarta de verdura chica']], ['Bebidas', ['Agua con gas']]],
+  '1000': [['Ensaladas', ['Tarta de verdura']]],
+  '200': [['Ensaladas', ['Tarta de verdura']], ['Bebidas', ['Agua con gas', 'Coca-Cola Zero']]],
+  '2001': [['Bebidas', ['Agua con gas']]],
+};
+const ls = window.localStorage;
+if (!ls.getItem('tienda')) ls.setItem('tienda', '100');
+const tienda = () => ls.getItem('tienda');
+const info = id => { for (const m of MARCAS) for (const t of m.tiendas) if (t.id === id) return {marca: m.nombre, ...t}; };
+const clave = (n) => 'estado:' + tienda() + ':' + n;
+const disponible = n => ls.getItem(clave(n)) !== 'off';
+let uid = 0;
+const nuevoId = () => 'radix-_r_' + (++uid) + '_';
+const abiertas = {};   // categorías desplegadas en esta carga
+let hojaAbierta = false, marcasAbiertas = {'Marca Demo': true};
+
+function etiqueta() {
+  const t = info(tienda());
+  return `Filtro de tiendas. Marca ${t.marca}, Tienda ${t.corto}`;
+}
+function disparador(comp) {
+  return `<button type="button" data-component="${comp}" aria-label="${etiqueta()}" aria-haspopup="dialog" aria-expanded="${hojaAbierta}">Tienda</button>`;
+}
+function pintarEncabezado() {
+  document.getElementById('dock').innerHTML =
+    '<span>Menú</span>' + disparador('store-filter-trigger') +
+    '<span class="chip-movil">' + disparador('store-filter-chip') + '</span>';
+}
+function fila(nombre) {
+  const on = disponible(nombre);
+  return `<div><div class="fila">
+    <div><div><p class="font-body-medium text-strong">${nombre}</p><span>SKU</span></div>
+      <div data-component="menu-product-description"><p class="text-standard">Descripción de ${nombre}.</p><button type="button">Ver más</button></div>
+      <div data-component="menu-product-tags"><span>Sin toppings</span></div></div>
+    <div><div><span>Precio</span><span class="font-body-medium">$1.000,00</span></div>
+      <div data-component="menu-item-availability-switch"><button type="button" role="switch" aria-checked="${on}" data-state="closed" value="on"
+        aria-haspopup="dialog" aria-expanded="false" aria-controls="${nuevoId()}" data-producto="${nombre}"><span data-state="${on ? 'checked' : 'unchecked'}"></span></button></div>
+      <button data-slot="button" aria-label="Editar">✎</button></div>
+  </div></div>`;
+}
+function pintarCarta() {
+  const carta = CARTAS[tienda()] || [];
+  document.getElementById('root').innerHTML = '<main data-component="menu-page"><header><h1>Menú</h1>' +
+    '<button type="button" data-component="store-filter-trigger" aria-label="' + etiqueta() + '" aria-haspopup="dialog">Tienda</button></header>' +
+    '<div data-component="menu-categories">' + carta.map(([cat, productos], i) => {
+      const abierta = !!abiertas[cat];
+      return `<div><div data-component="menu-category">
+        <div class="fila"><button class="cat" aria-expanded="${abierta}" data-cat="${cat}"><svg></svg><div><span class="font-body-medium">${cat}</span></div></button>
+        <div><div data-component="menu-item-availability-switch"><span>Activa</span><button type="button" role="switch" aria-checked="true" aria-haspopup="dialog" aria-controls="${nuevoId()}"></button></div>
+        <button aria-label="Personalizar disponibilidad de ${cat}">📅</button><button aria-label="more" aria-haspopup="dialog">…</button></div></div>
+        ${abierta ? '<div>' + productos.map(fila).join('') + '</div>' : ''}
+      </div></div>`;
+    }).join('') + '</div></main>';
+}
+function pintarHoja() {
+  const capas = document.getElementById('capas');
+  if (!hojaAbierta) { capas.querySelectorAll('.de-hoja').forEach(e => e.remove()); return; }
+  capas.querySelectorAll('.de-hoja').forEach(e => e.remove());
+  const marcas = MARCAS.map(m => {
+    const abierta = !!marcasAbiertas[m.nombre];
+    const filas = !abierta ? '' : `<div role="group" aria-label="Tiendas de ${m.nombre}">` + m.tiendas.map(t => {
+      const sel = t.id === tienda();
+      return `<label data-component="store-filter-store"><button type="button" role="checkbox" aria-checked="${sel}" data-state="${sel ? 'checked' : 'unchecked'}"
+        aria-label="Elegir ${t.nombre}" data-id="${t.id}"></button><span><span><span class="font-caption1-regular">${t.nombre}</span></span>
+        <span class="font-caption2-regular">ID ${t.id}${t.extra}</span></span></label>`;
+    }).join('') + '</div>';
+    return `<section data-component="store-filter-brand"><div><button type="button" aria-expanded="${abierta}"><span>${m.nombre}</span></button>
+      <button type="button" class="plegar" data-marca="${m.nombre}" aria-label="${abierta ? 'Plegar' : 'Desplegar'} ${m.nombre}" aria-expanded="${abierta}">⌄</button></div>${filas}</section>`;
+  }).join('');
+  capas.insertAdjacentHTML('beforeend',
+    `<div class="overlay de-hoja" data-state="open" data-slot="drawer-overlay"></div>
+     <div class="hoja de-hoja" role="dialog" data-state="open" ${ls.getItem('ancho') === '1' ? '' : 'data-component="store-filter-sheet"'}><h2>Elige una tienda</h2>
+     <div data-component="store-filter-panel-body"><p>Menú se edita de a una tienda. Al entrar abrimos la primera de tu selección; aquí la puedes cambiar.</p>
+     <input type="search" aria-label="Buscar tienda o ID"><div role="group" aria-label="Elige una tienda">${marcas}</div></div></div>`);
+}
+function cerrarHoja() { hojaAbierta = false; pintarHoja(); pintarEncabezado(); pintarCarta(); }
+function pintarTodo() { pintarEncabezado(); pintarCarta(); pintarHoja(); }
+
+function abrirPopover(sw) {
+  cerrarPopover();
+  const nombre = sw.dataset.producto;
+  const op = (valor, texto, desc) => `<div class="op"><div><label>${texto}</label><span>${desc}</span></div>
+    <div><button type="button" role="radio" aria-checked="false" value="${valor}"></button></div></div>`;
+  document.getElementById('capas').insertAdjacentHTML('beforeend',
+    `<div class="pop" role="dialog" id="${sw.getAttribute('aria-controls')}" data-state="open">
+      <div role="radiogroup">${op('indefinitely', 'No disponible indefinidamente', 'El producto será desactivado del menú')}
+      ${op('today', 'Sólo por hoy', 'El producto no estará disponible hasta 00h del día siguiente')}
+      ${op('customDate', 'Personalizar disponibilidad', 'Agrega la fecha')}</div></div>`);
+  sw.setAttribute('aria-expanded', 'true');
+  document.querySelector('.pop').addEventListener('click', ev => {
+    const r = ev.target.closest('[role="radio"]');
+    if (!r || r.value === 'customDate') return;
+    cerrarPopover();
+    abrirConfirmacion(nombre);
+  });
+}
+function cerrarPopover() { document.querySelectorAll('.pop').forEach(e => e.remove()); }
+function abrirConfirmacion(nombre) {
+  document.getElementById('root').setAttribute('aria-hidden', 'true');
+  document.getElementById('dock').setAttribute('aria-hidden', 'true');
+  document.getElementById('capas').insertAdjacentHTML('beforeend',
+    `<div class="modal" role="dialog" aria-labelledby="t-conf" id="${nuevoId()}"><h2 id="t-conf">¿Desactivar producto?</h2>
+     <p>¿Estás seguro de que deseas desactivar '${nombre}'?</p>
+     <button type="button" class="si">Sí, desactivar</button><button type="button" class="no">Cancelar</button></div>`);
+  const m = document.querySelector('.modal');
+  const cerrar = () => { m.remove(); document.getElementById('root').removeAttribute('aria-hidden');
+                         document.getElementById('dock').removeAttribute('aria-hidden'); };
+  m.querySelector('.si').onclick = () => { cerrar(); setTimeout(() => { ls.setItem(clave(nombre), 'off'); pintarCarta(); }, 400); };
+  m.querySelector('.no').onclick = cerrar;
+}
+
+document.addEventListener('click', ev => {
+  const t = ev.target;
+  const disp = t.closest('[data-component="store-filter-trigger"]');
+  if (disp) { hojaAbierta = true; pintarHoja(); return; }
+  const plegar = t.closest('button.plegar');
+  if (plegar) { marcasAbiertas[plegar.dataset.marca] = !marcasAbiertas[plegar.dataset.marca]; pintarHoja(); return; }
+  const casilla = t.closest('[data-component="store-filter-store"]');
+  if (casilla) {
+    const id = casilla.querySelector('[role="checkbox"]').dataset.id;
+    ls.setItem('tienda', id);
+    if (ls.getItem('cierre') === 'manual') { pintarHoja(); setTimeout(() => { pintarEncabezado(); }, 300); }
+    else { hojaAbierta = false; pintarHoja(); setTimeout(pintarEncabezado, 300); }
+    setTimeout(pintarCarta, 800);   // las filas llegan después del encabezado
+    return;
+  }
+  if (t.closest('.overlay')) { cerrarHoja(); return; }
+  const cat = t.closest('button.cat');
+  if (cat) { abiertas[cat.dataset.cat] = !abiertas[cat.dataset.cat]; pintarCarta(); return; }
+  const sw = t.closest('button[role="switch"][data-producto]');
+  if (sw) {
+    if (sw.getAttribute('aria-checked') === 'true') abrirPopover(sw);
+    else { ls.removeItem(clave(sw.dataset.producto)); setTimeout(pintarCarta, 300); }
+    return;
+  }
+});
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape') return;
+  if (document.querySelector('.pop')) { cerrarPopover(); return; }
+  if (hojaAbierta) cerrarHoja();
+});
+function aviso() {
+  // localStorage 'promo' = '1': aviso al entrar que se cierra con la cruz.
+  if (ls.getItem('promo') !== '1') return;
+  document.getElementById('capas').insertAdjacentHTML('beforeend',
+    `<div class="aviso-fondo" style="position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.4)"></div>
+     <div class="modal aviso" role="dialog" aria-labelledby="t-aviso"><h2 id="t-aviso">Novedades del portal</h2>
+     <p>Conocé las nuevas funciones.</p><button type="button" aria-label="Cerrar">✕</button><button type="button">Ver más</button></div>`);
+  document.querySelector('.aviso [aria-label="Cerrar"]').onclick = () => document.querySelectorAll('.aviso, .aviso-fondo').forEach(e => e.remove());
+}
+// localStorage 'ancho' = '1': pantalla ancha, el panel no trae
+// store-filter-sheet y se abre solo al entrar (lo visto el 2026-12-09).
+if (ls.getItem('ancho') === '1') hojaAbierta = true;
+setTimeout(() => { pintarTodo(); setTimeout(aviso, 200); }, 300);   // la app monta después del HTML
+</script>
+</body>
+</html>
