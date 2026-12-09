@@ -1,45 +1,31 @@
 # Rappi Selector
 
-Prende y apaga productos en varias tiendas de Rappi a la vez, con un solo botón.
-Sirve para cualquier cuenta del Portal Aliados de Rappi: las tiendas se eligen en la app.
+Rappi Selector es un conector para prender y apagar productos del menú de **Rappi** y de
+**Rappi Turbo** al mismo tiempo, con un solo botón. Rappi no ofrece una gestión propia para
+los locales que usan plataformas de terceros como **Bistro**, y Bistro no conecta Rappi común
+con Rappi Turbo: sin esta app hay que hacer cada cambio dos veces, a mano, en el portal.
 
-- **Instalar en una PC nueva:** bajar el zip del repo (botón verde **Code → Download ZIP**),
-  descomprimirlo y abrir `Iniciar Rappi Selector.bat`. Si falta Python lo instala (con winget),
-  instala las dependencias (`requirements.txt`, solo cuando cambian) y de ahí en más **se actualiza
-  solo** en cada arranque (con `git pull` si la carpeta es un clon, o bajando el zip si no).
-  Necesita Google Chrome instalado. `Iniciar Rappi Selector.bat reinstalar` fuerza reinstalar las dependencias.
-- **Abrir:** doble clic en el acceso directo **Rappi Selector** del Escritorio (o `Iniciar Rappi Selector.bat` acá).
-  Abre un Chrome para Rappi y la pantalla en `http://127.0.0.1:8010`.
-  La primera vez que se abre, la app crea ese acceso directo con el icono `rappi.ico`. Se hace una
-  sola vez: queda la marca `%LOCALAPPDATA%\RappiSelector\acceso-directo.ok`, así que si lo borrás
-  no vuelve a aparecer. El mismo icono es el de la pestaña del navegador (`/favicon.ico`).
-- **Elegir las tiendas:** la primera vez la app abre Chrome en Rappi; iniciás sesión y la pantalla
-  muestra todas las tiendas de tu cuenta (las lee del panel «Elige una tienda»). Tildás las que querés
-  manejar juntas, les ponés un nombre corto («Turbo», «Común») y Guardar. Se cambian cuando quieras
-  con el botón **Tiendas**. Quedan en `%LOCALAPPDATA%\RappiSelector\config.json` (no van en el código).
-- **Probar desde cero:** `Probar desde cero.bat` abre la app como la primera vez (sin tiendas), en el
-  puerto 8011 y con sus datos en `%LOCALAPPDATA%\RappiSelector-prueba`, sin autoactualizar y sin tocar
-  la instalación de siempre. Para repetir la prueba, borrar esa carpeta.
-- **Log:** `%LOCALAPPDATA%\RappiSelector\rappi-selector.log`.
-- **Pruebas:** `Probar.bat` (usa la réplica del portal; no toca Rappi).
+> ⚠️ **Aviso:** esta app maneja el Portal Aliados de Rappi de forma automática, lo que rompe
+> la política de uso de Rappi. **Usala bajo tu propio riesgo.**
 
-## Cómo funciona
+## Instalación
 
-- Al abrir lee la carta de las tiendas elegidas y arma un solo menú. El mismo producto se
-  reconoce aunque cambien mayúsculas, tildes, guiones o espacios («Coca-Cola» = «coca cola»).
-  Un nombre distinto de verdad queda como productos separados, cada uno marcado «no está en …».
-- Un botón crea una tarea por tienda. La cola hace primero la tienda que ya está abierta,
-  recarga, relee y recién ahí da el cambio por hecho. Si no quedó, reintenta una vez.
-- Si se pide apagar y enseguida prender el mismo producto, gana lo último.
-- Si Rappi pide login o el código de verificación, la app espera sin tocar la pestaña y
-  sigue sola cuando ve el menú.
-- Un producto repetido dentro de una misma tienda se muestra y no se toca.
+1. Tené **Google Chrome** instalado.
+2. Bajá el zip del repo (botón verde **Code → Download ZIP**) y descomprimilo donde quieras.
+3. Doble clic en **`Iniciar Rappi Selector.bat`**.
 
-## Archivos
+La primera vez instala lo que falte (Python y dependencias) y deja un acceso directo
+**Rappi Selector** en el escritorio. De ahí en más abrila desde ese acceso directo: se
+actualiza sola cada vez que arranca.
 
-- `app/portal.py`: todo lo que toca la página de Rappi (selectores confirmados 2026-12-09).
-- `app/servicio.py`: menú unificado, cola y ciclo de trabajo.
-- `app/web.py`: API. `static/index.html`: la pantalla.
-- `rappi.ico` / `rappi.png`: icono del acceso directo y de la pestaña.
-- `actualizar.ps1`: autoactualización y acceso directo del escritorio (este, una sola vez).
-- `Iniciar Rappi Selector.bat`: lanzador (actualiza, instala Python y dependencias, arranca).
+## Configuración (dentro de la app)
+
+1. Al abrirla se abre un Chrome con Rappi: **iniciá sesión** (y poné el código de
+   verificación si te lo pide).
+2. La pantalla muestra todas las tiendas de tu cuenta. **Tildá las que querés manejar juntas**
+   (por ejemplo la de Rappi y la de Rappi Turbo) y ponele a cada una un nombre corto.
+3. Tocá **Guardar**. La app lee los menús y te muestra un solo listado: cada producto se
+   prende o se apaga en todas las tiendas con un botón.
+
+Para cambiar las tiendas más adelante, usá el botón **Tiendas** de arriba.
+No cierres la ventana negra mientras uses la app.
