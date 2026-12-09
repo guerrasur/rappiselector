@@ -3,10 +3,10 @@
 Rappi Selector es un conector para prender y apagar productos del menú de **Rappi** y de
 **Rappi Turbo** al mismo tiempo, con un solo botón. Rappi no ofrece una gestión propia para
 los locales que usan plataformas de terceros como **Bistro**, y Bistro no conecta Rappi común
-con Rappi Turbo: sin esta app hay que hacer cada cambio dos veces, a mano, en el portal.
+con Rappi Turbo.
 
-> ⚠️ **Aviso:** esta app maneja el Portal Aliados de Rappi de forma automática, lo que rompe
-> la política de uso de Rappi. **Usala bajo tu propio riesgo.**
+> ⚠️ **Aviso:** esta aplicación opera el Portal Aliados de Rappi de forma automatizada, lo cual
+> infringe la política de uso de Rappi. **Su uso es bajo su propio riesgo.**
 
 ## Instalación
 
@@ -29,3 +29,7 @@ actualiza sola cada vez que arranca.
 
 Para cambiar las tiendas más adelante, usá el botón **Tiendas** de arriba.
 No cierres la ventana negra mientras uses la app.
+
+---
+
+Desarrollada por Guerra Sur con Claude Code (puede haber bugs).
