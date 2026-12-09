@@ -5,3 +5,5 @@ venv/
 *.log
 config.json
 chrome-profile/
+_aplicar_update.cmd
+*.nuevo

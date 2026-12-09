@@ -2,6 +2,11 @@
 
 Prende y apaga productos en las dos tiendas de Rappi (Turbo y Común) con un solo botón.
 
+- **Instalar en una PC nueva:** bajar el zip del repo (botón verde **Code → Download ZIP**),
+  descomprimirlo y abrir `Iniciar Rappi Selector.bat`. Si falta Python lo instala (con winget),
+  instala las dependencias (`requirements.txt`, solo cuando cambian) y de ahí en más **se actualiza
+  solo** en cada arranque (con `git pull` si la carpeta es un clon, o bajando el zip si no).
+  Necesita Google Chrome instalado. `Iniciar Rappi Selector.bat reinstalar` fuerza reinstalar las dependencias.
 - **Abrir:** doble clic en el acceso directo **Rappi Selector** del Escritorio (o `Iniciar Rappi Selector.bat` acá).
   Abre un Chrome para Rappi y la pantalla en `http://127.0.0.1:8010`.
   La primera vez que se abre, la app crea ese acceso directo con el icono `rappi.ico`. Se hace una
@@ -29,4 +34,5 @@ Prende y apaga productos en las dos tiendas de Rappi (Turbo y Común) con un sol
 - `app/servicio.py`: menú unificado, cola y ciclo de trabajo.
 - `app/web.py`: API. `static/index.html`: la pantalla.
 - `rappi.ico` / `rappi.png`: icono del acceso directo y de la pestaña.
-- `crear_acceso.ps1`: crea el acceso directo del escritorio (una sola vez).
+- `actualizar.ps1`: autoactualización y acceso directo del escritorio (este, una sola vez).
+- `Iniciar Rappi Selector.bat`: lanzador (actualiza, instala Python y dependencias, arranca).

@@ -1,3 +1,8 @@
-*.bat text eol=crlf
+# Los scripts de Windows van si o si con CRLF: cmd.exe se rompe con los
+# "goto"/etiquetas del .bat si el archivo tiene saltos de linea Unix.
+# "-text" = git guarda y entrega los bytes tal cual (tambien en el zip).
+*.bat -text
+*.cmd -text
+*.ps1 -text
 *.png binary
 *.ico binary
