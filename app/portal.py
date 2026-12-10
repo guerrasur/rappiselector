@@ -442,24 +442,65 @@ class PortalRappi:
     async def _filas(self):
         return await self.page.evaluate(JS_LEER_CARTA, SEL_SWITCH)
 
+    async def _titulos_categorias(self):
+        return await self.page.evaluate("""() =>
+            [...document.querySelectorAll('[data-component="menu-category"]')].map(c => {
+              const s = c.querySelector('button[aria-expanded] span.font-body-medium');
+              return s ? s.textContent.trim() : '';
+            }).filter(Boolean)""")
+
+    async def _recorrer_carta(self):
+        """Pasa por cada categoría, por si Rappi solo dibuja lo que se ve."""
+        await self.page.evaluate("""() => {
+            for (const c of document.querySelectorAll('[data-component="menu-category"]'))
+              c.scrollIntoView({block: 'end'});
+            window.scrollTo(0, 0);
+        }""")
+
+    async def esperar_carta(self, timeout=30):
+        """Despliega todo y espera a que la carta esté COMPLETA: cada categoría
+        con sus productos y la misma lectura varias veces seguidas. Rappi dibuja
+        las filas de a poco; leer antes deja productos afuera (pasaba con
+        Bebidas). Si no se completa, error: una lectura parcial haría creer
+        que faltan productos."""
+        limite = time.monotonic() + timeout
+        inicio = time.monotonic()
+        anterior, iguales = None, 0
+        while True:
+            await self.desplegar_categorias()
+            await self._recorrer_carta()
+            filas = await self._filas()
+            titulos = await self._titulos_categorias()
+            con_productos = {f["categoria"] for f in filas}
+            vacias = [t for t in titulos if t not in con_productos]
+            firma = tuple((f["nombre"], f["disponible"]) for f in filas)
+            iguales = iguales + 1 if firma == anterior else 0
+            anterior = firma
+            if filas and iguales >= 3 and (not vacias or time.monotonic() - inicio > 8):
+                if vacias:
+                    log.info("Categorías sin productos en Rappi: %s", ", ".join(vacias))
+                return filas
+            if time.monotonic() >= limite:
+                if not filas:
+                    raise ErrorPortal("La carta de Rappi no mostró ningún producto")
+                raise ErrorPortal("La carta de Rappi no terminó de cargar"
+                                  + (f" (sin productos: {', '.join(vacias)})" if vacias else ""))
+            await self.page.wait_for_timeout(400)
+
     async def leer_carta(self, store_id):
         """Lista de {nombre, categoria, disponible} de la tienda pedida."""
         await self.elegir_tienda(store_id)
-        await self.desplegar_categorias()
-        limite = time.monotonic() + 15
-        filas = await self._filas()
-        while not filas:
-            if time.monotonic() >= limite:
-                raise ErrorPortal("La carta de Rappi no mostró ningún producto")
-            await self.page.wait_for_timeout(300)
-            filas = await self._filas()
+        filas = await self.esperar_carta()
         await self.exigir_tienda(store_id)
         return [{"nombre": f["nombre"], "categoria": f["categoria"],
                  "disponible": f["disponible"]} for f in filas]
 
-    async def _switch_de(self, nombre):
+    async def _switch_de(self, nombre, esperar=True):
         """El switch del producto con ese nombre exacto. Error si hay 0 o más de 1."""
         filas = [f for f in await self._filas() if f["nombre"] == nombre]
+        if not filas and esperar:
+            # Puede que Rappi todavía no lo haya dibujado.
+            filas = [f for f in await self.esperar_carta() if f["nombre"] == nombre]
         if not filas:
             raise ErrorPortal(f"No encontré «{nombre}» en la carta")
         if len(filas) > 1:
@@ -470,7 +511,7 @@ class PortalRappi:
         limite = time.monotonic() + timeout
         while time.monotonic() < limite:
             try:
-                _, estado = await self._switch_de(nombre)
+                _, estado = await self._switch_de(nombre, esperar=False)
                 if estado == disponible:
                     break
             except ErrorPortal:

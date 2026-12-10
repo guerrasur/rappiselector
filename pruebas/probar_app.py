@@ -158,6 +158,22 @@ async def main():
             await esperar(lambda: sin_cola(s), texto="ancho")
             chequear(all(t.estado == "ok" for t in nuevas), "apaga igual con el panel abierto solo")
             await page.evaluate("localStorage.removeItem('ancho')")
+
+            print("L) carta que tarda en dibujar las filas (Bebidas última)")
+            await page.evaluate("localStorage.setItem('lenta', '1')")
+            s.actualizar()
+            antes = dict(s.lecturas)
+            await esperar(lambda: all(s.lecturas.get(k, 0) > antes.get(k, 0) for k in ("turbo", "comun")),
+                          texto="relectura lenta")
+            claves = {k: sorted(v["tiendas"]) for k, v in s.productos.items()}
+            chequear(claves.get("agua con gas") == ["comun", "turbo"], "Agua con gas en las dos")
+            chequear(claves.get("coca cola zero") == ["turbo"], "Coca-Cola Zero sigue en Turbo")
+            chequear(len(s.productos) == 4, f"los 4 productos (hay {len(s.productos)})")
+            nuevas = s.encolar("agua con gas", "prender")
+            await esperar(lambda: sin_cola(s), texto="prender lenta")
+            chequear(all(t.estado == "ok" for t in nuevas), "prende Bebidas en las dos con la carta lenta: "
+                     + str([(t.tienda, t.estado, t.mensaje) for t in nuevas]))
+            await page.evaluate("localStorage.removeItem('lenta')")
         finally:
             tarea.cancel()
             await nav.close()

@@ -61,6 +61,7 @@ const disponible = n => ls.getItem(clave(n)) !== 'off';
 let uid = 0;
 const nuevoId = () => 'radix-_r_' + (++uid) + '_';
 const abiertas = {};   // categorías desplegadas en esta carga
+const visibles = {};   // modo 'lenta': cuántas filas de cada categoría ya llegaron
 let hojaAbierta = false, marcasAbiertas = {'Marca Demo': true};
 
 function etiqueta() {
@@ -97,7 +98,7 @@ function pintarCarta() {
         <div class="fila"><button class="cat" aria-expanded="${abierta}" data-cat="${cat}"><svg></svg><div><span class="font-body-medium">${cat}</span></div></button>
         <div><div data-component="menu-item-availability-switch"><span>Activa</span><button type="button" role="switch" aria-checked="true" aria-haspopup="dialog" aria-controls="${nuevoId()}"></button></div>
         <button aria-label="Personalizar disponibilidad de ${cat}">📅</button><button aria-label="more" aria-haspopup="dialog">…</button></div></div>
-        ${abierta ? '<div>' + productos.map(fila).join('') + '</div>' : ''}
+        ${abierta ? '<div>' + productos.slice(0, visibles[cat] ?? productos.length).map(fila).join('') + '</div>' : ''}
       </div></div>`;
     }).join('') + '</div></main>';
 }
@@ -175,7 +176,17 @@ document.addEventListener('click', ev => {
   }
   if (t.closest('.overlay')) { cerrarHoja(); return; }
   const cat = t.closest('button.cat');
-  if (cat) { abiertas[cat.dataset.cat] = !abiertas[cat.dataset.cat]; pintarCarta(); return; }
+  if (cat) {
+    const c = cat.dataset.cat;
+    abiertas[c] = !abiertas[c];
+    // localStorage 'lenta' = '1': las filas de una categoría llegan tarde,
+    // y las de Bebidas más tarde todavía (lo visto el 2026-12-10).
+    if (abiertas[c] && ls.getItem('lenta') === '1') {
+      visibles[c] = 0;
+      setTimeout(() => { delete visibles[c]; pintarCarta(); }, c === 'Bebidas' ? 3000 : 800);
+    }
+    pintarCarta(); return;
+  }
   const sw = t.closest('button[role="switch"][data-producto]');
   if (sw) {
     if (sw.getAttribute('aria-checked') === 'true') abrirPopover(sw);

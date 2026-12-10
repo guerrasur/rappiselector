@@ -208,6 +208,15 @@ class Servicio:
         t = self.tienda(tienda)
         self.haciendo = f"Leyendo la carta de {t['nombre']}…"
         filas = await self.portal.leer_carta(t["store_id"])
+        antes = {clave for clave, p in self.productos.items() if tienda in p["tiendas"]}
+        faltan = antes - {clave_de(f["nombre"]) for f in filas}
+        if faltan:
+            # Que desaparezcan productos es raro: antes de creerlo, recargar y
+            # leer de nuevo. Vale la segunda lectura.
+            log.info("%s: faltan %d producto(s) respecto de la lectura anterior; vuelvo a leer",
+                     t["nombre"], len(faltan))
+            await self.portal.recargar()
+            filas = await self.portal.leer_carta(t["store_id"])
         self._aplicar_lectura(tienda, filas)
         log.info("%s: %d productos (%d apagados)", t["nombre"], len(filas),
                  sum(1 for f in filas if f["disponible"] is False))
@@ -257,7 +266,7 @@ class Servicio:
         datos = self.tienda(tienda)
         self.haciendo = f"Abriendo {datos['nombre']}…"
         await self.portal.elegir_tienda(datos["store_id"])
-        await self.portal.desplegar_categorias()
+        await self.portal.esperar_carta()
         lote = [t for t in pendientes if t.tienda == tienda]
         hechas = []
         for t in lote:
