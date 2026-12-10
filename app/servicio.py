@@ -71,6 +71,10 @@ class Servicio:
         self._contexto = None
         self.page = None
         self.portal = None
+        # La persona cerró la pestaña o el Chrome de Rappi: no se reabre solo
+        # (sería pelearle), se avisa y se espera el botón «Abrir Rappi».
+        self.cerrado = False
+        self._cerrada = None                    # la pestaña cuyo cierre ya se avisó
 
     # ------------------------------------------------------------------
     #  Lo que ve la pantalla
@@ -90,6 +94,7 @@ class Servicio:
             "listando": self.pedir_listado,
             "error_listado": self.error_listado,
             "sesion": self.sesion,
+            "cerrado": self.cerrado,
             "haciendo": self.haciendo,
             "error": self.error,
             "productos": sorted(self.productos.values(),
@@ -158,6 +163,32 @@ class Servicio:
         self.productos = {}
         self.lecturas = {}
         self.pedir_lectura = True
+        self._avisar()
+
+    def abrir_rappi(self):
+        """Botón «Abrir Rappi»: vuelve a abrir la ventana y sigue con lo pendiente."""
+        if self.cerrado:
+            log.info("Vuelvo a abrir Rappi")
+        self.cerrado = False
+        self._avisar()
+
+    def _reponer_en_curso(self):
+        for t in self.tareas:
+            if t.estado in ("corriendo", "verificando"):
+                # No fue culpa de Rappi: no gasta el reintento.
+                t.estado, t.intentos, t.mensaje = "pendiente", max(0, t.intentos - 1), ""
+
+    def _se_cerro(self, *_):
+        """La pestaña de Rappi (o todo Chrome) se cerró. Se avisa una vez por
+        pestaña: si la persona ya tocó «Abrir Rappi», el error que deja la
+        operación cortada no cuenta como otro cierre."""
+        self._reponer_en_curso()
+        if self.cerrado or self._cerrada is self.page:
+            return
+        self._cerrada = self.page
+        self.cerrado = True
+        self.haciendo = ""
+        log.warning("Se cerró la ventana de Rappi; espero a que la vuelvas a abrir")
         self._avisar()
 
     def ya_inicie_sesion(self):
@@ -340,22 +371,36 @@ class Servicio:
                       "--disable-backgrounding-occluded-windows",
                       "--disable-renderer-backgrounding"],
                 ignore_default_args=["--enable-automation"], no_viewport=True)
+            contexto = self._contexto
+            contexto.on("close", lambda *_: self._contexto is contexto and setattr(self, "_contexto", None))
             self.page = (self._contexto.pages[0] if self._contexto.pages
                          else await self._contexto.new_page())
-        self.portal = PortalRappi(self.page)
+        self._vigilar(self.page)
+
+    def _vigilar(self, page):
+        self.portal = PortalRappi(page)
+        page.on("close", lambda *_: page is self.page and self._se_cerro())
 
     async def _asegurar_navegador(self):
         if self.page is None or self.page.is_closed():
+            primera = self.page is None
             if self._contexto:
                 try:
                     self.page = await self._contexto.new_page()
-                    self.portal = PortalRappi(self.page)
-                    return
+                    self._vigilar(self.page)
                 except Exception:
                     self._contexto = None
-            await self._abrir_navegador()
+            if self.page is None or self.page.is_closed():
+                await self._abrir_navegador()
+            if not primera:
+                # Pestaña nueva y en blanco: hay que volver al menú y releer.
+                self.portal.tienda = None
+                self.pedir_lectura = True
+                if self.sesion in ("login", "verificacion", "otra"):
+                    self.sesion = "ok"
 
     async def cerrar(self):
+        self.cerrado = True   # la app se apaga: no es que la persona cerró Rappi
         try:
             if self._contexto:
                 await self._contexto.close()
@@ -376,6 +421,9 @@ class Servicio:
 
     async def correr(self):
         while True:
+            if self.cerrado:
+                await self._esperar(30)
+                continue
             try:
                 await self._asegurar_navegador()
                 if self.sesion in ("login", "verificacion", "otra"):
@@ -416,7 +464,8 @@ class Servicio:
                             else "el código de verificación")
             except Exception as e:
                 if self.page is not None and self.page.is_closed():
-                    log.warning("Se cerró la ventana de Rappi; la vuelvo a abrir")
+                    self._se_cerro()
+                    self.haciendo = ""
                     continue
                 log.exception("Error trabajando con Rappi")
                 self.error = str(e).splitlines()[0][:300] if str(e) else type(e).__name__

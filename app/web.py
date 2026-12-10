@@ -149,6 +149,12 @@ async def sesion():
     return {"ok": True}
 
 
+@app.post("/api/abrir-rappi")
+async def abrir_rappi():
+    servicio.abrir_rappi()
+    return {"ok": True}
+
+
 @app.post("/api/cancelar/{tarea_id}")
 async def cancelar(tarea_id: int):
     return {"ok": servicio.cancelar(tarea_id)}

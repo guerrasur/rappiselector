@@ -68,8 +68,13 @@ async def main():
         navegaciones = []
         page.on("framenavigated", lambda f: navegaciones.append(f.url) if f == page.main_frame else None)
 
+        paginas = {"actual": page}
+
         async def abrir():
-            return page
+            # Si la persona cerró la pestaña, la app abre una nueva.
+            if paginas["actual"].is_closed():
+                paginas["actual"] = await ctx.new_page()
+            return paginas["actual"]
         datos = Path(tempfile.mkdtemp())
         s = Servicio(TIENDAS, datos, abrir_pagina=abrir, intervalo_sesion=0.3)
         tarea = asyncio.create_task(s.correr())
@@ -174,6 +179,38 @@ async def main():
             chequear(all(t.estado == "ok" for t in nuevas), "prende Bebidas en las dos con la carta lenta: "
                      + str([(t.tienda, t.estado, t.mensaje) for t in nuevas]))
             await page.evaluate("localStorage.removeItem('lenta')")
+
+            print("M) la persona cierra la ventana de Rappi")
+            await esperar(lambda: sin_cola(s) and not s.haciendo, texto="quieto")
+            await page.close()
+            await esperar(lambda: s.cerrado, 10, "detectar cierre")
+            chequear(s.estado()["cerrado"], "avisa que se cerró")
+            nuevas = s.encolar("agua con gas", "apagar_hoy")
+            await asyncio.sleep(2)
+            chequear(len(ctx.pages) == 0, "no la reabre sola")
+            chequear(all(t.estado == "pendiente" for t in nuevas), "lo pedido queda en cola")
+            s.abrir_rappi()
+            await esperar(lambda: sin_cola(s), texto="seguir al reabrir")
+            chequear(not s.cerrado and all(t.estado == "ok" for t in nuevas),
+                     "con «Abrir Rappi» reabre y hace lo pendiente: "
+                     + str([(t.tienda, t.estado, t.mensaje) for t in nuevas]))
+            p2 = paginas["actual"]
+            chequear(not await estado_en_replica(p2, "100", "Agua con gas")
+                     and not await estado_en_replica(p2, "200", "Agua con gas"), "apagada en las dos")
+
+            print("N) se cierra en medio de una operación")
+            nuevas = s.encolar("agua con gas", "prender")
+            await esperar(lambda: any(t.estado in ("corriendo", "verificando") for t in nuevas)
+                          or sin_cola(s), 30, "empezar")
+            await p2.close()
+            await esperar(lambda: s.cerrado, 10, "detectar cierre")
+            chequear(s.cerrado, "avisa que se cerró")
+            chequear(not any(t.estado in ("corriendo", "verificando") for t in nuevas)
+                     and not any(t.estado == "error" for t in nuevas), "nada queda a medias ni en error")
+            s.abrir_rappi()
+            await esperar(lambda: sin_cola(s), texto="terminar al reabrir")
+            chequear(all(t.estado == "ok" for t in nuevas), "termina al reabrir: "
+                     + str([(t.tienda, t.estado, t.mensaje) for t in nuevas]))
         finally:
             tarea.cancel()
             await nav.close()

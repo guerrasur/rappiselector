@@ -250,7 +250,9 @@ function pintar() {
     b.innerHTML = b.textContent.replace(/\s*\d+$/, "") + ` <small>${cuentas[b.dataset.f]}</small>`;
   }
   if (!datos.productos.length) {
-    $("lista").innerHTML = datos.sesion === "ok" || datos.sesion === "iniciando"
+    $("lista").innerHTML = datos.cerrado
+      ? `<div class="vacio">Abrí Rappi con el botón de arriba para ver la carta.</div>`
+      : datos.sesion === "ok" || datos.sesion === "iniciando"
       ? `<div class="vacio"><span class="cargando"></span>Leyendo las cartas de Rappi…</div>`
       : `<div class="vacio">Cuando inicies sesión en Rappi, la carta aparece acá.</div>`;
     return;
@@ -276,7 +278,8 @@ function pintarEstado() {
   const d = datos;
   const cola = d.tareas.length;
   let clase = "ok", texto = "Al día";
-  if (d.sesion === "login") { clase = "mal"; texto = "Rappi pide iniciar sesión"; }
+  if (d.cerrado) { clase = "mal"; texto = "La ventana de Rappi está cerrada" + (cola ? ` · ${cola} en cola` : ""); }
+  else if (d.sesion === "login") { clase = "mal"; texto = "Rappi pide iniciar sesión"; }
   else if (d.sesion === "verificacion") { clase = "mal"; texto = "Rappi pide el código de verificación"; }
   else if (d.haciendo) { clase = "trabajando"; texto = d.haciendo + (cola ? ` · ${cola} en cola` : ""); }
   else if (cola) { clase = "trabajando"; texto = `${cola} en cola`; }
@@ -286,7 +289,12 @@ function pintarEstado() {
   $("estado").title = texto;
 
   let avisos = "";
-  if (d.sesion === "login" || d.sesion === "verificacion") {
+  if (d.cerrado) {
+    avisos += `<div class="aviso error"><p><b>Se cerró la ventana de Rappi.</b> La app la necesita abierta
+      para prender y apagar. ${cola ? "Lo que pediste queda en cola y sigue cuando la abras." :
+      "Lo que pidas mientras tanto queda en cola."}</p>
+      <button class="btn" id="abrir-rappi">Abrir Rappi</button></div>`;
+  } else if (d.sesion === "login" || d.sesion === "verificacion") {
     avisos += `<div class="aviso sesion"><p><b>${d.sesion === "login" ? "Iniciá sesión en Rappi" :
       "Poné el código de verificación"}</b> en la ventana de Chrome que abrió la app.
       Cuando se vea el menú, sigue sola. Lo que pidas mientras tanto queda en cola.</p>
@@ -447,7 +455,7 @@ async function refrescar() {
     datos = d;
     pintarEstado();
     pintarConfig();
-    const firma = JSON.stringify([d.productos, d.tareas, d.recientes, d.sesion]);
+    const firma = JSON.stringify([d.productos, d.tareas, d.recientes, d.sesion, d.cerrado]);
     if (firma !== ui.ultimo) { ui.ultimo = firma; pintar(); }
   } catch (e) {
     $("punto").className = "punto mal";
@@ -484,6 +492,11 @@ $("actualizar").addEventListener("click", async () => {
 });
 $("avisos").addEventListener("click", async ev => {
   if (ev.target.id === "ya-sesion") { await api("/api/sesion", {}); toast("Reviso la sesión…"); refrescar(); }
+  if (ev.target.id === "abrir-rappi") {
+    ev.target.disabled = true;
+    await api("/api/abrir-rappi", {}).catch(e => toast(e.message, true));
+    toast("Abriendo Rappi…"); refrescar();
+  }
 });
 
 refrescar();
