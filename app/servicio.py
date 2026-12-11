@@ -18,6 +18,9 @@ from .portal import ErrorPortal, PortalRappi, SesionCaida
 
 log = logging.getLogger("servicio")
 
+# Mientras Rappi siga pidiendo la sesión, se vuelve a notificar cada tanto.
+REPETIR_AVISO = 300
+
 ACCIONES = {"apagar_hoy": "Apagar por hoy", "apagar": "Apagar indefinido", "prender": "Prender"}
 
 
@@ -49,7 +52,13 @@ class Tarea:
 
 
 class Servicio:
-    def __init__(self, tiendas, datos: Path, abrir_pagina=None, intervalo_sesion=3.0):
+    def __init__(self, tiendas, datos: Path, abrir_pagina=None, intervalo_sesion=3.0,
+                 notificar=None):
+        # notificar(titulo, texto): la notificación de Windows. Se llama al
+        # pasar a «login» o «verificacion» y se repite cada REPETIR_AVISO s.
+        self._notificar = notificar
+        self._avisado = 0.0                     # cuándo se notificó la sesión caída
+        self._traer_rappi = False               # poner la ventana de Rappi adelante
         self.tiendas = tiendas                  # [{'clave','nombre','store_id'}]
         self.datos = datos
         self._abrir_pagina_externa = abrir_pagina
@@ -105,6 +114,43 @@ class Servicio:
 
     def _avisar(self):
         self._despertar.set()
+
+    @property
+    def sesion(self):
+        return self._sesion
+
+    @sesion.setter
+    def sesion(self, valor):
+        anterior = getattr(self, "_sesion", None)
+        self._sesion = valor
+        if valor in ("login", "verificacion") and valor != anterior:
+            self._notificar_sesion()
+            self._traer_rappi = True
+        elif valor not in ("login", "verificacion"):
+            self._avisado = 0.0
+
+    def _notificar_sesion(self):
+        self._avisado = time.time()
+        if not self._notificar:
+            return
+        if self._sesion == "login":
+            titulo, texto = "Rappi pide iniciar sesión", "Entrá a Rappi en la ventana de Chrome que abrió la app."
+        else:
+            titulo, texto = "Rappi pide el código de verificación", "Ponelo en la ventana de Chrome que abrió la app."
+        if any(t.estado == "pendiente" for t in self.tareas):
+            texto += " Hay cambios esperando en cola."
+        try:
+            self._notificar(titulo, texto)
+        except Exception:
+            log.exception("No pude notificar")
+
+    async def _mostrar_rappi(self):
+        """La ventana de Rappi al frente, para que se vea dónde iniciar sesión."""
+        self._traer_rappi = False
+        try:
+            await self.page.bring_to_front()
+        except Exception:
+            pass
 
     # ------------------------------------------------------------------
     #  Pedidos de la pantalla
@@ -438,6 +484,11 @@ class Servicio:
                     else:
                         self.reintentar_sesion = False
                         self.sesion = pantalla if pantalla in ("login", "verificacion") else self.sesion
+                        if self._traer_rappi:
+                            await self._mostrar_rappi()
+                        if (self.sesion in ("login", "verificacion") and self._avisado
+                                and time.time() - self._avisado > REPETIR_AVISO):
+                            self._notificar_sesion()
                         await self._esperar(self.intervalo_sesion)
                         continue
                 if any(t.estado == "pendiente" for t in self.tareas):

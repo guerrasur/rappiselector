@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from .aviso import notificar_windows
 from .servicio import Servicio
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -86,7 +87,9 @@ async def ciclo_de_vida(app):
             {"clave": "comun", "nombre": "Común", "store_id": "AR100"}]
         servicio = Servicio(tiendas, DATOS, abrir_pagina=abrir_replica)
     else:
-        servicio = Servicio(leer_tiendas(), DATOS)
+        url = f"http://127.0.0.1:{os.environ.get('RAPPI_SELECTOR_PUERTO') or 8010}"
+        servicio = Servicio(leer_tiendas(), DATOS,
+                            notificar=lambda titulo, texto: notificar_windows(titulo, texto, url))
     tarea = asyncio.create_task(servicio.correr())
     yield
     tarea.cancel()

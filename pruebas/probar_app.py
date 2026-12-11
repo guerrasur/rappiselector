@@ -76,7 +76,9 @@ async def main():
                 paginas["actual"] = await ctx.new_page()
             return paginas["actual"]
         datos = Path(tempfile.mkdtemp())
-        s = Servicio(TIENDAS, datos, abrir_pagina=abrir, intervalo_sesion=0.3)
+        notificaciones = []
+        s = Servicio(TIENDAS, datos, abrir_pagina=abrir, intervalo_sesion=0.3,
+                     notificar=lambda titulo, texto: notificaciones.append(titulo))
         tarea = asyncio.create_task(s.correr())
         try:
             print("B) al abrir lee las dos cartas y arma un solo menú")
@@ -150,6 +152,8 @@ async def main():
             await asyncio.sleep(2)
             chequear(len(navegaciones) == n, "no navega mientras espera")
             chequear(any(t.estado == "pendiente" for t in s.tareas), "el pedido queda en cola")
+            chequear(notificaciones == ["Rappi pide iniciar sesión"],
+                     "notifica una sola vez: " + str(notificaciones))
             estado["login"] = False
             await page.goto("https://restaurantes.rappi.com/menu?storeIds=AR100")  # la persona entra
             await esperar(lambda: sin_cola(s) and s.sesion == "ok", texto="seguir tras login")

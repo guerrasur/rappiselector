@@ -46,7 +46,13 @@
   .aviso { border-radius: var(--radio); padding: 14px 16px; margin-bottom: 14px;
            display: flex; gap: 14px; align-items: center; }
   .aviso p { margin: 0; flex: 1; }
-  .aviso.sesion { background: var(--amarillo-fondo); color: var(--amarillo); }
+  .aviso.sesion { background: var(--acento); color: #fff; padding: 20px 22px; font-size: 16px;
+                  box-shadow: 0 0 0 0 rgba(255,79,43,.55); animation: llamar 1.6s infinite; }
+  .aviso.sesion b { font-size: 19px; display: block; margin-bottom: 2px; }
+  .aviso.sesion .icono { font-size: 30px; line-height: 1; flex: none; }
+  .aviso.sesion .btn { background: #fff; color: var(--acento-osc); border-color: #fff; }
+  @keyframes llamar { 70% { box-shadow: 0 0 0 12px rgba(255,79,43,0); }
+                      100% { box-shadow: 0 0 0 0 rgba(255,79,43,0); } }
   .aviso.error { background: var(--rojo-fondo); color: var(--rojo); }
   .aviso b { color: inherit; }
 
@@ -295,14 +301,17 @@ function pintarEstado() {
       "Lo que pidas mientras tanto queda en cola."}</p>
       <button class="btn" id="abrir-rappi">Abrir Rappi</button></div>`;
   } else if (d.sesion === "login" || d.sesion === "verificacion") {
-    avisos += `<div class="aviso sesion"><p><b>${d.sesion === "login" ? "Iniciá sesión en Rappi" :
-      "Poné el código de verificación"}</b> en la ventana de Chrome que abrió la app.
+    avisos += `<div class="aviso sesion"><span class="icono">⚠</span><p><b>${d.sesion === "login" ?
+      "Rappi pide iniciar sesión" : "Rappi pide el código de verificación"}</b>
+      ${d.sesion === "login" ? "Entrá" : "Ponelo"} en la ventana de Chrome que abrió la app.
       Cuando se vea el menú, sigue sola. Lo que pidas mientras tanto queda en cola.</p>
       <button class="btn" id="ya-sesion">Ya está</button></div>`;
   } else if (d.error) {
     avisos += `<div class="aviso error"><p><b>Problema con Rappi:</b> ${esc(d.error)}.
       Reintenta sola en unos segundos.</p></div>`;
   }
+  titilar(d.sesion === "login" ? "⚠ Iniciá sesión en Rappi" :
+          d.sesion === "verificacion" ? "⚠ Código de Rappi" : "");
   if ($("avisos").dataset.html !== avisos) { $("avisos").innerHTML = avisos; $("avisos").dataset.html = avisos; }
 
   const leidas = d.tiendas.map(t => `${t.nombre}: ${t.leida ? new Date(t.leida * 1000)
@@ -318,6 +327,21 @@ function pintarEstado() {
       toast(`${p ? p.nombre : t.producto} en ${tienda ? tienda.nombre : t.tienda}: ${t.mensaje}`, true);
     }
   }
+}
+
+// El título de la pestaña alterna con el aviso, para verlo desde otra pestaña.
+let titilando = null;
+function titilar(texto) {
+  if (!texto) {
+    if (titilando) { clearInterval(titilando.timer); titilando = null; document.title = "Rappi Selector"; }
+    return;
+  }
+  if (titilando && titilando.texto === texto) return;
+  if (titilando) clearInterval(titilando.timer);
+  let par = false;
+  titilando = { texto, timer: setInterval(() => {
+    par = !par; document.title = par ? texto : "Rappi Selector"; }, 1000) };
+  document.title = texto;
 }
 
 // ---------------- Configuración de tiendas ----------------
